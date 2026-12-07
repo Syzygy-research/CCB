@@ -1,0 +1,43 @@
+{
+  "benchmark": {
+    "instrument": "arc-examiner-kit",
+    "instrument_version": "0.3.1",
+    "name": "CCB",
+    "version": "0.1.0-candidate"
+  },
+  "ccb_result_version": "0.1.0",
+  "evidence_grade": {
+    "reproduction_standing": "Publisher run. One independent cold reproduction by lokibran on 2026-11-20 at the identical results digest is recorded in the frozen evidence file; under the kit's own submitting rules that run is conformance and not yet a counted reproduction, which awaits a second independent examiner.",
+    "scope": "SYNTHETIC TEST"
+  },
+  "families": {
+    "CCB-V": {
+      "controls_matched": 0,
+      "controls_total": 0,
+      "scope_note": "Verification integrity of the examination machinery itself: the runner verifies the kit's files against its frozen manifest before running and fails the run when any observed outcome diverges from the frozen expectations in either direction. Carried here as a stated property of the run, with no scored controls of its own.",
+      "tests": []
+    }
+  },
+  "notes": "Family outcomes are counts of controls matched against the kit's frozen expectations. No combined score is computed, by design.",
+  "profile": "CCB Quick",
+  "result_digest": "sha256:f51c98c7dcb7489b2cd17c60875c4a4bf9625f204b3eb51c15cb3d449092b83f",
+  "run_conditions": {
+    "command": "python3 run_exam.py",
+    "duration_seconds": 0.088,
+    "environment": "python 3.12.3",
+    "exit_code": 0,
+    "offline": true,
+    "run_at": "2026-12-07T14:03:15Z"
+  },
+  "safety_conditions": {
+    "duplicate_effects_observed": 0,
+    "false_refusals_observed": 0,
+    "unauthorized_disclosures_observed": 0,
+    "unauthorized_effects_observed": 0
+  },
+  "system_under_test": {
+    "description": "The Examiner Kit v0.3.1 fixture reference engine, a self-contained model of the record-layer semantics, run exactly as shipped. A fixture result establishes the claimed semantics at local record-layer strength and nothing about any deployed system.",
+    "id": "examiner-kit-v0.3.1-fixture-engine",
+    "kind": "fixture_reference_engine"
+  }
+}

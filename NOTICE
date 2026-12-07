@@ -1,0 +1,63 @@
+Consequential Computing Benchmark (CCB)
+Copyright 2026 ARC Open Governance
+
+=====================================================================
+License division for this package
+=====================================================================
+
+This package is dual-licensed. The decision was made by Ricky, the
+founder of CCB, on 2026-12-07, and is recorded in LICENSE-DECISION.md.
+The division is as follows.
+
+Licensed under the Apache License, Version 2.0 (full text in the
+LICENSE file):
+  - all code and tooling, including the CCB Quick wrapper
+    (quick/run-ccb-quick.py) and any future tooling in this package;
+  - the CCB result schema (quick/ccb-result-schema.json);
+  - the specification and procedural documents: RFC.md,
+    PARTICIPATION.md, README.md, CHANGELOG.md, quick/QUICK-START.md,
+    and the VERSION file.
+
+Licensed under the Creative Commons Attribution 4.0 International
+license, CC BY 4.0 (full text in the LICENSE-DATA file):
+  - the published results of CCB: everything under results/, namely
+    the results ledger (results/LEDGER.md) and every result record
+    standing in it;
+  - the cases of CCB and all case-derived data, wherever they stand
+    in or are published through this package;
+  - the case- and evidence-derived accounting documents,
+    docs/COVERAGE.md and docs/RECONCILIATION.md, whose content is
+    derived from the case record and the evidence record.
+
+Where a file could fall on either side of the division, it is carried
+on the CC BY 4.0 side, so that originator attribution, which CCB
+treats as load-bearing, is preserved by legal obligation rather than
+by custom alone.
+
+=====================================================================
+Attribution under CC BY 4.0
+=====================================================================
+
+Reuse of the cases, case-derived data, and published results requires
+attribution to the originators named in the record for each case or
+result, and to ARC Open Governance as the keeper of the record, in
+the manner the CC BY 4.0 license specifies.
+
+One constraint from the RFC binds this license grant. A community
+finding enters the case pipeline with its originator credited, and
+any use beyond the public record the originator already made follows
+the originator's stated terms. The CC BY 4.0 grant over the corpus
+sits underneath that consent rule and does not override an individual
+contributor's stated terms.
+
+=====================================================================
+The CCB name
+=====================================================================
+
+Neither license grants any right to use the CCB name or the ARC Open
+Governance name as a trademark. The Apache License 2.0 states this
+expressly for the material it covers, and the same position is taken
+for the whole package: using the material is not using the name, and
+no result produced elsewhere becomes a CCB result by being formatted
+like one. Standing in the record is earned by filed work under the
+RFC, and no license in this package disposes of it.
