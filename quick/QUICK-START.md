@@ -39,7 +39,7 @@ The wrapper route runs the same kit through the CCB wrapper in this repository, 
 
     python3 quick/run-ccb-quick.py --kit <path to the examiner kit> --out <output directory>
 
-The wrapper writes a file named ccb-quick-examiner-kit-v0.3.1.json into the output directory. The wrapper never modifies the kit's own files, and the kit verifies the copy against its manifest before running, so the copy is checked by the kit itself.
+The wrapper writes a file named ccb-quick-examiner-kit-v0.3.1.json into the output directory. The wrapper never modifies the kit's own files. Before it runs anything, the wrapper verifies the temporary copy against a pin held in the script (the sha256 of the v0.3.1 MANIFEST.json, then every file the manifest lists, and the exact file set), and it refuses a kit that does not match, has an unlisted file, or contains a symlink (exit code 3). The kit's own self-check inside run_exam.py runs after its code has loaded, so it is not relied on to establish that the kit is the intended one. The wrapper then runs the kit with a timeout and a minimal environment. This is not a sandbox: it verifies the kit's code, it does not stop the operating system from granting that code network or file access.
 
 ## Step 3, read the result as a vector
 
