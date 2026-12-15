@@ -8,11 +8,20 @@ ccb-result-schema.json (CCB result version 0.1.0).
 How it works:
 
 - The kit is copied to a fresh temporary directory and run there, so the
-  kit's own files are never modified by a run. The kit verifies its own
-  files against its MANIFEST.json before it runs, so the copy is checked
-  by the kit itself.
-- The kit's single entry command is run with the system python3. The kit
-  is Python 3 standard library only and runs offline.
+  kit's own files are never modified by a run.
+- Before anything in the kit is executed, this wrapper verifies the COPY
+  against a pin held in this file: the sha256 of the v0.3.1 MANIFEST.json,
+  then every file the manifest lists, and the exact file set (a file the
+  manifest does not list, or a symlink, refuses the run). The kit's own
+  self-check inside run_exam.py runs after its code is already loaded, so
+  it cannot establish that the kit is the intended one; this external
+  check does. A kit that does not match the pin is never run.
+- The kit's single entry command is run with the system python3, with a
+  timeout and a minimal environment (no inherited credentials or tokens).
+  The kit is Python 3 standard library only and is expected to run offline.
+  This is not a sandbox: the wrapper verifies the kit's code, it does not
+  block the operating system from granting that code network or file
+  access. Run it where that is acceptable.
 - The wrapper reads the results.json the kit wrote, maps each test and
   control to the CCB families the kit genuinely exercises, derives the
   mandatory safety condition counts from the named controls, and writes
@@ -33,16 +42,103 @@ ledger at ../results/LEDGER.md in this repository.
 Version 0.1.1 (2026-12-07): repairs the family-mapping defect in which
 the lookup read test identifiers from id/name while the kit emits
 test_id, so every test was skipped and only CCB-V reached the record.
+
+Version 0.1.2 (2026-12-13): closes the findings of the ClawHub security
+review of skill ccb-quick 0.1.1. The wrapper now verifies the kit copy
+against a pinned manifest digest before executing it, refuses an
+unlisted file or a symlink, runs the kit with a timeout and a minimal
+environment, removes its temporary copy afterwards, and states in
+plain words that its file writes (the temporary copy and the result
+file in --out) are the only writes it makes. No change to the family
+mapping, the safety conditions, or the result record.
 """
 
 import argparse
+import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+
+# Pin for Examiner Kit v0.3.1 (arc-open-governance/arc-examiner-kit,
+# directory examiner-kit-v0.3.1, added in commit d44e216). The pin is the
+# sha256 of the kit's MANIFEST.json; the manifest in turn lists the sha256
+# of every other kit file.
+KIT_VERSION = "0.3.1"
+KIT_MANIFEST_SHA256 = "1312b82346fc462cbd87328e4cbf2b0398fd926b9a45fe79c398f41f1d8d7bdc"
+KIT_RUN_TIMEOUT_SECONDS = 300
+# Files the kit may create while running; they are not part of the manifest.
+KIT_RUNTIME_FILES = {"MANIFEST.json", "results.json"}
+
+
+class KitVerificationError(Exception):
+    """The kit copy does not match the pinned Examiner Kit v0.3.1."""
+
+
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def verify_kit(root):
+    """Verify a kit directory against the pin, before any of it runs.
+
+    Raises KitVerificationError on any mismatch: manifest digest, a listed
+    file that is missing or changed, an unlisted file, or a symlink.
+    """
+    root = Path(root)
+    manifest_path = root / "MANIFEST.json"
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        raise KitVerificationError("MANIFEST.json is missing or is a symlink")
+    if _sha256_file(manifest_path) != KIT_MANIFEST_SHA256:
+        raise KitVerificationError(
+            "MANIFEST.json does not match the pinned Examiner Kit v0.3.1 "
+            "manifest digest"
+        )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("version") != KIT_VERSION:
+        raise KitVerificationError("manifest is not for kit version " + KIT_VERSION)
+    listed = {}
+    for rel, value in manifest.get("files", {}).items():
+        listed[rel] = value.split(":", 1)[-1]
+
+    present = set()
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+        for name in list(dirnames) + filenames:
+            full = Path(dirpath) / name
+            if full.is_symlink():
+                raise KitVerificationError(f"symlink in kit: {full.relative_to(root)}")
+        for name in filenames:
+            rel = (Path(dirpath) / name).relative_to(root).as_posix()
+            if rel not in KIT_RUNTIME_FILES:
+                present.add(rel)
+    if present != set(listed):
+        extra = sorted(present - set(listed))
+        missing = sorted(set(listed) - present)
+        raise KitVerificationError(
+            f"kit file set differs from the manifest (unlisted: {extra}, missing: {missing})"
+        )
+    for rel, expected in sorted(listed.items()):
+        if _sha256_file(root / rel) != expected:
+            raise KitVerificationError(f"kit file does not match the manifest: {rel}")
+
+
+def minimal_env():
+    """An environment with no inherited credentials, tokens or proxies."""
+    env = {"PYTHONDONTWRITEBYTECODE": "1", "LC_ALL": "C.UTF-8"}
+    for key in ("PATH", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR"):
+        if key in os.environ:
+            env[key] = os.environ[key]
+    return env
+
 
 # Family mapping, at control granularity where one test spans two
 # families. Each control is counted in exactly one family.
@@ -193,16 +289,39 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
 
     work = Path(tempfile.mkdtemp(prefix="ccb-quick-"))
+    try:
+        return run(kit_src, out_dir, work)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def run(kit_src, out_dir, work):
     kit_copy = work / "kit"
-    shutil.copytree(kit_src, kit_copy, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(
+        kit_src, kit_copy, symlinks=True, ignore=shutil.ignore_patterns("__pycache__")
+    )
+    # Verify the copy that will actually run, not the original, so the
+    # check and the execution see the same bytes.
+    try:
+        verify_kit(kit_copy)
+    except KitVerificationError as exc:
+        print(f"kit verification failed, nothing was run: {exc}", file=sys.stderr)
+        return 3
+    print("kit verified against the pinned Examiner Kit v0.3.1 manifest")
 
     started = time.time()
-    proc = subprocess.run(
-        [sys.executable, "run_exam.py"],
-        cwd=kit_copy,
-        capture_output=True,
-        text=True,
-    )
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-B", "run_exam.py"],
+            cwd=kit_copy,
+            env=minimal_env(),
+            capture_output=True,
+            text=True,
+            timeout=KIT_RUN_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        print(f"kit run exceeded {KIT_RUN_TIMEOUT_SECONDS} seconds and was stopped", file=sys.stderr)
+        return 1
     duration = time.time() - started
 
     results_path = kit_copy / "results.json"
